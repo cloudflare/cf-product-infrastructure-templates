@@ -31,19 +31,17 @@ variable "cloudflare_api_token" {
 variable "enable_debug_logging" {
   description = "Whether to emit debug logs. Enabling this option may incur additional CloudWatch costs."
   type        = bool
-
-  default = false
-
+  default     = false
 }
 
 variable "deployment_version" {
   type    = string
-  default = "1.0.15"
+  default = "1.0.23"
 }
 
 variable "image_tag" {
   type    = string
-  default = "v1.0.15-arm64"
+  default = "v1.0.23-arm64"
 }
 
 locals {
@@ -54,22 +52,24 @@ locals {
   cds_control_ecr                    = "590183649595.dkr.ecr.${data.aws_region.current.name}.amazonaws.com/cde/control:${var.image_tag}"
   control_schedule_minutes           = 1
   deployment_version                 = var.deployment_version
-
-  cds_service_account_iam_role_name = "cloudflare-cds-service-account-iam-role"
-
+  cds_service_account_iam_role_name  = "cloudflare-cds-service-account-iam-role"
 
 
 
   region_availability_zone_id_mapping = {
-    "us-east-1" = ["use1-az1", "use1-az2"],
-    "us-east-2" = ["use2-az1", "use2-az2"],
-    "us-west-1" = ["usw1-az1", "usw1-az2", "usw1-az3"],
-    "us-west-2" = ["usw2-az1", "usw2-az2"],
-    "eu-west-1" = ["euw1-az1", "euw2-az2"],
+    "us-east-1"     = ["use1-az1", "use1-az2"],
+    "us-east-2"     = ["use2-az1", "use2-az2"],
+    "us-west-1"     = ["usw1-az1", "usw1-az2", "usw1-az3"],
+    "us-west-2"     = ["usw2-az1", "usw2-az2"],
+    "eu-west-1"     = ["euw1-az1", "euw2-az2"],
+    "us-gov-west-1" = ["usgw1-az1", "usgw1-az2", "usgw1-az3"],
+    "us-gov-east-1" = ["usge1-az1", "usge1-az2", "usge1-az3"],
   }
 
   region_elasticache_node_type_mapping = {
-    "us-west-1" = "cache.r6g.large",
+    "us-west-1"     = "cache.r6g.large",
+    "us-gov-west-1" = "cache.r6g.large",
+    "us-gov-east-1" = "cache.r6g.large",
   }
 
   default_elasticache_node_type = "cache.r7g.large"
@@ -147,6 +147,9 @@ data "aws_region" "current" {
   }
 }
 
+# AWS partition for building partition-aware ARNs (aws-us-gov in GovCloud, aws in commercial)
+data "aws_partition" "current" {}
+
 locals {
   lambda_supported_availability_zone_ids = tolist(setintersection(
     toset(local.region_availability_zone_id_mapping[data.aws_region.current.name]),
@@ -163,6 +166,8 @@ locals {
     data.aws_region.current.name,
     local.default_elasticache_node_type,
   )
+
+  aws_partition = data.aws_partition.current.partition
 }
 
 ##
@@ -527,7 +532,6 @@ resource "aws_sqs_queue" "transmissions_queue" {
   visibility_timeout_seconds = local.sqs.transmissions_visibility_timeout_seconds
 }
 
-
 ##
 # IAM Roles
 ##
@@ -587,7 +591,6 @@ resource "aws_iam_role" "cds_control_lambda_execution_role" {
   }
 }
 
-
 ##
 # KMS
 ##
@@ -610,7 +613,7 @@ data "aws_iam_policy_document" "cds_kms_key_policy_document" {
     effect = "Allow"
     principals {
       type        = "AWS"
-      identifiers = ["arn:aws:iam::${data.aws_caller_identity.current.id}:root"]
+      identifiers = ["arn:${local.aws_partition}:iam::${data.aws_caller_identity.current.account_id}:root"]
     }
     actions   = ["kms:*"]
     resources = ["*"]
@@ -746,7 +749,6 @@ resource "aws_lambda_function_recursion_config" "crawler_recursion_config" {
   function_name  = aws_lambda_function.crawler.function_name
   recursive_loop = "Allow"
 }
-
 resource "aws_lambda_function" "control" {
   function_name                  = local.lambda.control_function_name
   role                           = aws_iam_role.cds_control_lambda_execution_role.arn
@@ -860,32 +862,32 @@ resource "aws_iam_role_policy_attachment" "cds_service_account_iam_role_attach_k
 
 resource "aws_iam_role_policy_attachment" "cds_scanner_lambda_attach_basic_lambda_execution_role" {
   role       = aws_iam_role.cds_scanner_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "cds_crawler_lambda_attach_basic_lambda_execution_role" {
   role       = aws_iam_role.cds_crawler_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "cds_control_lambda_attach_basic_lambda_execution_role" {
   role       = aws_iam_role.cds_control_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "cds_scanner_lambda_attach_vpc_access_execution_role" {
   role       = aws_iam_role.cds_scanner_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "cds_crawler_lambda_attach_vpc_access_execution_role" {
   role       = aws_iam_role.cds_crawler_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "cds_control_lambda_attach_vpc_access_execution_role" {
   role       = aws_iam_role.cds_control_lambda_execution_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+  policy_arn = "arn:${local.aws_partition}:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
 data "aws_iam_policy_document" "cds_scanner_lambda_iam_policy_document" {

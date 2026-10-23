@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/google"
       version = "6.17.0"
     }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = "7.7.0"
+    }
   }
 }
 
@@ -46,4 +50,10 @@ resource "google_pubsub_subscription" "scanresult_control_pubsub_subscription" {
   project = var.project_id
 
   ack_deadline_seconds = 600
+}
+
+resource "google_project_service_identity" "pubsub_agent" {
+  provider = google-beta
+  project  = var.project_id
+  service  = "pubsub.googleapis.com"
 }

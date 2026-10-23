@@ -27,3 +27,8 @@ output "scanresult_control_pubsub_sub" {
   description = "The scanresult control pubsub subscription"
   value       = google_pubsub_subscription.scanresult_control_pubsub_subscription
 }
+
+output "pubsub_agent" {
+  description = "The project-level service agent for the pubsub API"
+  value       = google_project_service_identity.pubsub_agent
+}

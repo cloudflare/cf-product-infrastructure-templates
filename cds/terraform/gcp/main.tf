@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/google"
       version = "6.17.0"
     }
+    google-beta = {
+      source  = "hashicorp/google-beta"
+      version = "7.7.0"
+    }
   }
 }
 
@@ -13,13 +17,17 @@ provider "google" {
   project = var.project_id
 }
 
+provider "google-beta" {
+  project = var.project_id
+}
+
 variable "deployment_version" {
-  default = "1.0.15"
+  default = "1.0.23"
   type    = string
 }
 
 variable "image_tag" {
-  default = "v1.0.15-amd64"
+  default = "v1.0.23-amd64"
   type    = string
 }
 
@@ -239,4 +247,5 @@ module "iam_bindings" {
   transmission_pubsub_topic                = module.pubsub.transmission_pubsub_topic.id
   transmission_pubsub_subscription_id      = module.pubsub.transmission_control_pubsub_sub.id
   cds_secret_manager_secret_id             = module.secrets.cds_secret_manager_secret_id
+  pubsub_service_agent_email               = module.pubsub.pubsub_agent.email
 }

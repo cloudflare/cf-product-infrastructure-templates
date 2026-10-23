@@ -168,3 +168,20 @@ resource "google_kms_crypto_key_iam_member" "control_kms_decrypt" {
   role          = "roles/cloudkms.cryptoKeyDecrypter"
   member        = "serviceAccount:${var.control_service_account_email}"
 }
+
+resource "google_project_iam_member" "project_token_creator" {
+  project = var.project_id
+  role    = "roles/iam.serviceAccountTokenCreator"
+  member  = "serviceAccount:${var.pubsub_service_agent_email}"
+}
+
+# Stacks applied before the switch to google_project_iam_member hold an authoritative
+# binding for this role. Forget it instead of destroying it: destroying the binding
+# would revoke Token Creator from every member, including token_creator_project.
+removed {
+  from = google_project_iam_binding.project_token_creator
+
+  lifecycle {
+    destroy = false
+  }
+}

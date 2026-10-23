@@ -149,3 +149,8 @@ variable "cds_secret_manager_secret_id" {
   description = "The id of the secret storing the cloduflare_api_token"
   type        = string
 }
+
+variable "pubsub_service_agent_email" {
+  description = "The email address of the project-level service agent for the pubsub API"
+  type        = string
+}
